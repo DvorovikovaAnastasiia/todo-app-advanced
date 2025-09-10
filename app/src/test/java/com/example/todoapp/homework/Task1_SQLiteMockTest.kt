@@ -13,14 +13,18 @@ import com.example.todoapp.data.api.TodoApiService
 import com.example.todoapp.data.network.NetworkManager
 import com.example.todoapp.data.repository.CachedTodoRepository
 import com.example.todoapp.core.idling.IdlingResourceProvider
+import com.example.todoapp.data.database.entity.SyncStatus.LOCAL
+import com.example.todoapp.data.database.entity.SyncStatus.SYNCED
 import com.example.todoapp.domain.model.Todo
 import com.example.todoapp.domain.model.TodoPriority
 import com.example.todoapp.domain.model.TodoSyncStatus
+import com.example.todoapp.domain.model.TodoSyncStatus.PENDING
 import io.mockk.*
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
+import org.junit.Assert
 import org.junit.Before
 import org.junit.Test
 import org.junit.Assert.*
@@ -30,15 +34,14 @@ import java.util.Date
 
 /**
  * Домашнее задание - Часть 1: Тестирование SQLite с in-memory базой данных
- * 
+ *
  * Цель: Научиться тестировать работу со списком задач используя in-memory Room DB
  * для быстрых и изолированных тестов без файловой системы.
- * 
+ *
  * ВАЖНО: В этом задании используется настоящая in-memory база данных Room,
  * что позволяет тестировать реальную логику работы с БД без использования файлов.
  */
 @RunWith(AndroidJUnit4::class)
-@Ignore("Убрать после реализации тестов из ДЗ")
 class Task1_SQLiteMockTest {
 
     private lateinit var database: TodoDatabase
@@ -51,28 +54,24 @@ class Task1_SQLiteMockTest {
 
     @Before
     fun setup() {
-        // TODO: Получить контекст для тестов через ApplicationProvider
-        
-        // TODO: Создать in-memory базу данных Room через Room.inMemoryDatabaseBuilder()
-        // Подсказка: нужно указать контекст, класс БД и вызвать build()
-        
-        // TODO: Получить DAO из созданной базы данных
-        
-        // TODO: Создать mock объекты для сетевых компонентов (ApiService, NetworkManager, IdlingResource)
-        
-        // TODO: Создать репозиторий с реальным DAO и мок-сервисами
-        
-        fail("Setup not implemented - реализуйте настройку тестового окружения")
+        context = ApplicationProvider.getApplicationContext()
+        database = Room.inMemoryDatabaseBuilder(context, TodoDatabase::class.java).build()
+        todoDao = database.todoDao()
+        mockApiService = mockk(relaxed = true)
+        mockNetworkManager = mockk()
+        mockIdlingResource = mockk(relaxed = true)
+        repository =
+            CachedTodoRepository(todoDao, mockApiService, mockNetworkManager, mockIdlingResource)
     }
-    
+
     @After
     fun tearDown() {
-        // TODO: Закрыть базу данных после каждого теста для освобождения ресурсов
+        database.close()
     }
 
     /**
      * Тест 1: Получение всех задач из in-memory БД
-     * 
+     *
      * Ожидаемый результат:
      * - Вставить 3 задачи в реальную in-memory БД через DAO
      * - Вызвать repository.getAllTodos()
@@ -81,12 +80,22 @@ class Task1_SQLiteMockTest {
      */
     @Test
     fun `test getAllTodos returns all tasks from database`() = runTest {
-        fail("Test not implemented - ДЗ: Реализуйте получение всех задач из in-memory БД")
+        //Given
+        todoDao.insertTodo(TodoEntity(title = "Todo 1"))
+        todoDao.insertTodo(TodoEntity(title = "Todo 2"))
+        todoDao.insertTodo(TodoEntity(title = "Todo 3"))
+
+        //When
+        repository.getAllTodos()
+
+        // Then
+        val remainingTodos = todoDao.getAllTodos().first()
+        assertEquals(3, remainingTodos.size)
     }
 
     /**
      * Тест 2: Создание новой задачи без интернета
-     * 
+     *
      * Ожидаемый результат:
      * - При отсутствии сети задача сохраняется локально
      * - Статус синхронизации = PENDING
@@ -94,12 +103,23 @@ class Task1_SQLiteMockTest {
      */
     @Test
     fun `test insertTodo saves locally when no network`() = runTest {
-        fail("Test not implemented - ДЗ: Реализуйте создание задачи без сети")
+        // Given
+        every { mockNetworkManager.isNetworkAvailable() } returns false
+
+        // When
+        repository.insertTodo(Todo(id = 0, title = "Offline ToDo"))
+
+        // Then
+        val localTodos = repository.getAllTodos().first()
+        assertEquals(1, localTodos.size)
+        assertEquals(PENDING, localTodos[0].syncStatus)
+
+        coVerify(inverse = true) { mockApiService.createTodo(any()) }
     }
 
     /**
      * Тест 3: Поиск задач по ключевому слову
-     * 
+     *
      * Ожидаемый результат:
      * - Mock DAO возвращает задачи содержащие поисковый запрос
      * - Поиск регистронезависимый
@@ -107,12 +127,21 @@ class Task1_SQLiteMockTest {
      */
     @Test
     fun `test searchTodos returns filtered tasks`() = runTest {
-        fail("Test not implemented - ДЗ: Реализуйте поиск задач")
+        // Given
+        todoDao.insertTodo(TodoEntity(title = "Todo should be Found"))
+        todoDao.insertTodo(TodoEntity(title = "Todo should not be Found"))
+
+        // When
+        val foundTodos = repository.searchTodos("should be found").first()
+
+        // Then
+        assertEquals(1, foundTodos.size)
+        assertEquals("Todo should be Found", foundTodos[0].title)
     }
 
     /**
      * Тест 4: Обновление статуса задачи (выполнено/не выполнено)
-     * 
+     *
      * Ожидаемый результат:
      * - При вызове toggleCompletion статус меняется
      * - Обновляется время изменения
@@ -120,41 +149,96 @@ class Task1_SQLiteMockTest {
      */
     @Test
     fun `test toggleCompletion changes task status`() = runTest {
-        fail("Test not implemented - ДЗ: Реализуйте изменение статуса задачи")
+        // Given
+        every { mockNetworkManager.isNetworkAvailable() } returns true
+        val todoToChangeStatus = TodoEntity(id = 1, title = "Todo to complete")
+        todoDao.insertTodo(todoToChangeStatus)
+
+        // When
+        repository.toggleCompletion(todoToChangeStatus.id)
+        val todos = repository.getAllTodos().first()
+
+        //Then
+        assertEquals(1, todos.size)
+        assertEquals(true, todos[0].isCompleted)
+        assertNotEquals(todoToChangeStatus.updatedAt, todos[0].updatedAt)
     }
 
     /**
      * Тест 5: Получение статистики (количество активных/выполненных задач)
-     * 
+     *
      * Ожидаемый результат:
      * - getActiveCount возвращает правильное количество активных задач
      * - getCompletedCount возвращает правильное количество выполненных задач
      */
     @Test
     fun `test getStatistics returns correct counts`() = runTest {
-        fail("Test not implemented - ДЗ: Реализуйте получение статистики")
+        // Given
+        todoDao.insertTodos(
+            listOf(
+                TodoEntity(id = 1, title = "Todo 1", isCompleted = false),
+                TodoEntity(id = 2, title = "Todo 2", isCompleted = true),
+                TodoEntity(id = 3, title = "Todo 3", isCompleted = true)
+            )
+        )
+
+        // When
+        val activeTodos = repository.getActiveCount().first()
+        val completedTodos = repository.getCompletedCount().first()
+
+        // Then
+        assertEquals(1, activeTodos)
+        assertEquals(2, completedTodos)
     }
 
     /**
      * Тест 6: Удаление выполненных задач
-     * 
+     *
      * Ожидаемый результат:
      * - deleteCompletedTodos удаляет только выполненные задачи
      * - Активные задачи остаются в БД
      */
     @Test
     fun `test deleteCompletedTodos removes only completed tasks`() = runTest {
-        fail("Test not implemented - ДЗ: Реализуйте удаление выполненных задач")
+        // Given
+        todoDao.insertTodos(
+            listOf(
+                TodoEntity(id = 1, title = "Todo 1", isCompleted = false),
+                TodoEntity(id = 2, title = "Todo 2", isCompleted = false),
+                TodoEntity(id = 3, title = "Todo 3", isCompleted = true)
+            )
+        )
+
+        // When
+        repository.deleteCompletedTodos()
+        val todos = repository.getAllTodos().first()
+
+        // Then
+        assertEquals(2, todos.size)
     }
 
     /**
      * Тест 7: Фильтрация по приоритету
-     * 
+     *
      * Ожидаемый результат:
      * - getTodosByPriority возвращает только задачи с указанным приоритетом
      */
     @Test
     fun `test getTodosByPriority returns filtered tasks`() = runTest {
-        fail("Test not implemented - ДЗ: Реализуйте фильтрацию по приоритету")
+        // Given
+        todoDao.insertTodos(
+            listOf(
+                TodoEntity(id = 1, title = "Todo 1", priority = Priority.HIGH),
+                TodoEntity(id = 2, title = "Todo 2", priority = Priority.NORMAL),
+                TodoEntity(id = 3, title = "Todo 3", priority = Priority.LOW),
+                TodoEntity(id = 4, title = "Todo 4", priority = Priority.URGENT)
+            )
+        )
+
+        // When
+        val urgentTodos = repository.getTodosByPriority(TodoPriority.URGENT).first()
+
+        // Then
+        assertEquals(1, urgentTodos.size)
     }
 }
