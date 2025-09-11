@@ -4,6 +4,8 @@ plugins {
     id("com.google.dagger.hilt.android")
     id("org.jetbrains.kotlin.plugin.serialization")
     id("com.google.devtools.ksp")
+    id("io.qameta.allure") version "2.11.2"
+    id("jacoco")
 }
 
 android {
@@ -66,6 +68,41 @@ android {
     }
 }
 
+jacoco {
+    toolVersion = "0.8.11"
+}
+
+tasks.register<JacocoReport>("jacocoTestReport") {
+    dependsOn(tasks.withType<Test>())
+
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+    }
+
+    val fileFilter = listOf(
+        "**/R.class",
+        "**/R$*.class",
+        "**/BuildConfig.*",
+        "**/Manifest*.*",
+        "**/*Test*.*",
+        "androidx/**/*.*"
+    )
+
+    val javaDebugTree = fileTree(
+        mapOf(
+            "dir" to "$buildDir/tmp/kotlin-classes/debug",
+            "excludes" to fileFilter
+        )
+    )
+    classDirectories.setFrom(files(javaDebugTree))
+    sourceDirectories.setFrom(files("src/main/java", "src/main/kotlin"))
+    executionData.setFrom(fileTree(mapOf(
+        "dir" to layout.buildDirectory,
+        "includes" to listOf("**/*.exec")
+    )))
+}
+
 dependencies {
     // Android Core
     implementation("androidx.core:core-ktx:1.13.1")
@@ -125,11 +162,12 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.11.1")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     kspTest("com.google.dagger:hilt-compiler:2.50")
+    testImplementation("io.qameta.allure:allure-kotlin-junit4:2.4.0")
 
     // Android Testing
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
-    androidTestImplementation("androidx.test.espresso:espresso-idling:3.6.1")
+    androidTestImplementation("androidx.test.espresso.idling:idling-net:3.6.1")
     androidTestImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.work:work-testing:2.9.1")
@@ -138,6 +176,7 @@ dependencies {
     androidTestImplementation("io.mockk:mockk-android:1.13.9")
     androidTestImplementation("androidx.arch.core:core-testing:2.2.0")
     kspAndroidTest("com.google.dagger:hilt-compiler:2.50")
+    androidTestImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 
     // Debugging
     debugImplementation("androidx.compose.ui:ui-tooling")
