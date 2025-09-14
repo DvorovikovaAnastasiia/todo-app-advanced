@@ -101,16 +101,16 @@ fun `test example`() = runTest {
 ## ✅ Критерии оценки
 
 ### Минимальные требования:
-- [ ] Реализовано минимум 13 тестов из 26
-- [ ] Тесты проходят успешно
-- [ ] Использована in-memory Room DB в Task1
-- [ ] Настроен MockWebServer в Task2
+- [V] Реализовано минимум 13 тестов из 26
+- [V] Тесты проходят успешно
+- [V] Использована in-memory Room DB в Task1
+- [V] Настроен MockWebServer в Task2
 
 ### Полное выполнение:
 - [ ] Реализованы все 26 тестов
-- [ ] Сгенерированы Allure отчёты
+- [V] Сгенерированы Allure отчёты
 - [ ] Покрытие кода > 70%
-- [ ] Оформлен Pull Request с описанием
+- [V] Оформлен Pull Request с описанием
 
 ## 🚀 Запуск тестов
 
@@ -123,6 +123,7 @@ fun `test example`() = runTest {
 
 # С отчётом о покрытии
 ./gradlew test jacocoTestReport
+./gradlew :app:testDebugUnitTest :app:jacocoTestReport
 ```
 
 ## 📚 Полезные ссылки
