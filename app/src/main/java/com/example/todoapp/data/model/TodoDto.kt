@@ -33,10 +33,10 @@ data class TodoDto(
     val dueDate: Long? = null,
     
     @SerializedName("createdAt")
-    val createdAt: Long,
+    val createdAt: Long = System.currentTimeMillis(),
     
     @SerializedName("updatedAt")
-    val updatedAt: Long,
+    val updatedAt: Long = System.currentTimeMillis(),
     
     @SerializedName("syncStatus")
     val syncStatus: String = "PENDING"
